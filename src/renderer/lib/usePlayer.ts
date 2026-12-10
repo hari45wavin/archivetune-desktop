@@ -41,6 +41,24 @@ declare global {
         ) => Promise<Array<{ id: string; title: string; subtitle: string; thumbnail: string; kind: 'album' | 'artist' | 'playlist' }>>;
         getStreamUrl: (videoId: string) => Promise<{ url: string; ok: boolean; error?: string }>;
         getHome: () => Promise<{ trending: Track[] }>;
+        getHomeFeed: (
+          moodParams?: string,
+          forceRefresh?: boolean
+        ) => Promise<{
+          chips: Array<{ label: string; params: string }>;
+          shelves: Array<{
+            title: string;
+            items: Array<{
+              id: string;
+              title: string;
+              subtitle: string;
+              thumbnail: string;
+              kind: 'song' | 'album' | 'playlist' | 'artist';
+              duration: number;
+            }>;
+          }>;
+          tracks: Track[];
+        }>;
         getCategory: (category: string, forceRefresh?: boolean) => Promise<Track[]>;
         getSuggested: (videoId: string) => Promise<Track[]>;
         getArtist: (artistId: string) => Promise<Track[]>;

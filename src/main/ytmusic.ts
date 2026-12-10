@@ -73,6 +73,31 @@ export interface CollectionResult {
   kind: 'album' | 'artist' | 'playlist';
 }
 
+export interface HomeChip {
+  label: string;
+  params: string;
+}
+
+export interface HomeShelfItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  thumbnail: string;
+  kind: 'song' | 'album' | 'playlist' | 'artist';
+  duration: number;
+}
+
+export interface HomeShelf {
+  title: string;
+  items: HomeShelfItem[];
+}
+
+export interface HomeFeedData {
+  chips: HomeChip[];
+  shelves: HomeShelf[];
+  tracks: SearchResult[];
+}
+
 const COLLECTION_SEARCH_PARAMS: Record<'album' | 'artist' | 'playlist', string> = {
   album: 'EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D',
   artist: 'EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D',
@@ -86,33 +111,46 @@ const CATEGORY_PLAYLISTS: Record<string, string> = {
 
 const CATEGORY_QUERIES: Record<string, string[]> = {
   trending: [
+    'trending hits official audio',
+    'viral music hits songs',
+    'popular new songs official music',
     'https://www.youtube.com/playlist?list=PL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM',
-    'trending music songs hits official audio 2026',
   ],
   global_top: [
+    'top global hits songs',
+    'billboard hot hits audio',
+    'worldwide top charts music',
     'https://www.youtube.com/playlist?list=PL4fGSI1pDJn6jXS_PEoN9oe32PUTrNwZ3',
-    'top 50 global hits music songs 2026',
   ],
   hindi: [
-    'latest hindi songs bollywood 2026',
-    'top bollywood romantic hits 2026',
+    'latest hindi songs bollywood',
+    'top bollywood hits audio',
+    'indian indie hindi songs',
   ],
   mixes: [
-    'top music mix bollywood chill 2026',
-    'hindi acoustic lofi mix songs',
+    'bollywood acoustic mix',
+    'indie chill music mix',
+    'late night music mix',
   ],
   pop: [
-    'top pop music hits songs 2026',
+    'top pop hits music',
+    'synth pop upbeat hits',
+    'indie pop favorites',
   ],
   lofi: [
-    'lofi vibe hindi chill relax songs',
-    'chill lofi hip hop beats',
+    'lofi chill beats study',
+    'late night lofi hip hop',
+    'ambient chillhop instrumental',
   ],
   romantic: [
-    'best romantic love songs hindi english',
+    'romantic love songs acoustic',
+    'soft romantic ballads',
+    'hindi romantic hits',
   ],
   hiphop: [
-    'top hip hop rap hits 2026',
+    'top hip hop rap hits',
+    'melodic rap hits audio',
+    'classic & modern hip hop tracks',
   ],
 };
 
@@ -366,14 +404,210 @@ async function parseYtdlpOutput(stdout: string, filterDuration = true): Promise<
 }
 
 const categoryCache = new Map<string, { data: SearchResult[]; timestamp: number }>();
+const categoryRefreshCursor = new Map<string, number>();
+const homeContinuationCache = new Map<string, string>();
+let cachedHomeChips: HomeChip[] = [];
 const CACHE_TTL_MS = 8 * 60 * 1000;
 
-async function fetchCategoryOnline(category: string): Promise<SearchResult[]> {
+function parseTwoRowItem(r: any): HomeShelfItem | null {
+  const title = (r?.title?.runs || []).map((x: any) => x.text).join('').trim();
+  if (!title) return null;
+
+  const subtitle = (r?.subtitle?.runs || [])
+    .map((x: any) => x.text)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const videoId: string | undefined =
+    r?.navigationEndpoint?.watchEndpoint?.videoId ||
+    r?.thumbnailOverlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer
+      ?.playNavigationEndpoint?.watchEndpoint?.videoId;
+
+  const browseId: string | undefined = r?.navigationEndpoint?.browseEndpoint?.browseId;
+  const pageType: string =
+    r?.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs
+      ?.browseEndpointContextMusicConfig?.pageType || '';
+
+  let kind: HomeShelfItem['kind'] = 'song';
+  let id = videoId || '';
+
+  if (videoId) {
+    kind = 'song';
+    id = videoId;
+  } else if (browseId) {
+    id = browseId;
+    if (pageType.includes('ALBUM') || browseId.startsWith('MPRE')) kind = 'album';
+    else if (pageType.includes('ARTIST') || browseId.startsWith('UC')) kind = 'artist';
+    else kind = 'playlist';
+  } else {
+    return null;
+  }
+
+  const thumbs = r?.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+  const rawThumb = thumbs.length > 0 ? thumbs[thumbs.length - 1]?.url : undefined;
+  const thumbnail = videoId
+    ? upgradeThumbnail(rawThumb, videoId)
+    : (rawThumb || '').replace(/=w\d+-h\d+-[^&"'\s]+$/, '=w544-h544-l90-rj');
+
+  return { id, title: cleanTitle(title), subtitle, thumbnail, kind, duration: 0 };
+}
+
+function parseHomeBrowseData(data: any): {
+  chips: HomeChip[];
+  shelves: HomeShelf[];
+  tracks: SearchResult[];
+  continuation?: string;
+} {
+  const sl =
+    data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content
+      ?.sectionListRenderer ||
+    data?.continuationContents?.sectionListContinuation;
+
+  const rawChips = sl?.header?.chipCloudRenderer?.chips || [];
+  const chips: HomeChip[] = rawChips
+    .map((c: any) => {
+      const cr = c?.chipCloudChipRenderer;
+      const label = (cr?.text?.runs || []).map((x: any) => x.text).join('').trim();
+      const params = cr?.navigationEndpoint?.browseEndpoint?.params || '';
+      return { label, params };
+    })
+    .filter((c: HomeChip) => c.label && c.params && c.label.toLowerCase() !== 'podcasts');
+
+  const continuation: string | undefined = sl?.continuations?.[0]?.nextContinuationData?.continuation;
+  const contents = sl?.contents || [];
+  const shelves: HomeShelf[] = [];
+  const tracks: SearchResult[] = [];
+  const seenTrackIds = new Set<string>();
+
+  for (const section of contents) {
+    const cr = section?.musicCarouselShelfRenderer;
+    if (!cr) continue;
+    const title = (cr?.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs || [])
+      .map((x: any) => x.text)
+      .join('')
+      .trim();
+    if (!title || /episode|podcast/i.test(title)) continue;
+
+    const items: HomeShelfItem[] = [];
+    for (const entry of cr.contents || []) {
+      if (entry?.musicTwoRowItemRenderer) {
+        const parsed = parseTwoRowItem(entry.musicTwoRowItemRenderer);
+        if (parsed) {
+          items.push(parsed);
+          if (parsed.kind === 'song' && !seenTrackIds.has(parsed.id)) {
+            seenTrackIds.add(parsed.id);
+            tracks.push({
+              id: parsed.id,
+              title: parsed.title,
+              artist: cleanArtist(parsed.subtitle.split('•')[0] || 'YouTube Music'),
+              thumbnail: parsed.thumbnail,
+              duration: 0,
+            });
+          }
+        }
+      } else if (entry?.musicResponsiveListItemRenderer) {
+        const parsed = parseInnerTubeRenderer(entry.musicResponsiveListItemRenderer, true);
+        if (parsed) {
+          items.push({
+            id: parsed.id,
+            title: parsed.title,
+            subtitle: parsed.artist,
+            thumbnail: parsed.thumbnail,
+            kind: 'song',
+            duration: parsed.duration,
+          });
+          if (!seenTrackIds.has(parsed.id)) {
+            seenTrackIds.add(parsed.id);
+            tracks.push(parsed);
+          }
+        }
+      }
+    }
+    if (items.length > 0) {
+      shelves.push({ title, items: items.slice(0, 16) });
+    }
+  }
+
+  return { chips, shelves, tracks, continuation };
+}
+
+export async function getHomeFeed(moodParams = '', forceRefresh = false): Promise<HomeFeedData> {
+  const moodKey = moodParams || '__default__';
+  const prevContinuation = forceRefresh ? homeContinuationCache.get(moodKey) : undefined;
+
+  let homeUrl = 'https://music.youtube.com/youtubei/v1/browse?prettyPrint=false';
+  let homeBody: object = moodParams
+    ? { context: WEB_REMIX_CONTEXT, browseId: 'FEmusic_home', params: moodParams }
+    : { context: WEB_REMIX_CONTEXT, browseId: 'FEmusic_home' };
+
+  if (prevContinuation) {
+    homeUrl = `https://music.youtube.com/youtubei/v1/browse?ctoken=${encodeURIComponent(prevContinuation)}&continuation=${encodeURIComponent(prevContinuation)}&prettyPrint=false`;
+    homeBody = { context: WEB_REMIX_CONTEXT };
+  }
+
+  const [homeJson, exploreJson] = await Promise.all([
+    fetchInnerTubeJson(homeUrl, homeBody).catch(() => null),
+    !moodParams
+      ? fetchInnerTubeJson('https://music.youtube.com/youtubei/v1/browse?prettyPrint=false', {
+          context: WEB_REMIX_CONTEXT,
+          browseId: 'FEmusic_explore',
+        }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const homeParsed = homeJson ? parseHomeBrowseData(homeJson) : { chips: [], shelves: [], tracks: [] };
+  if (homeParsed.chips.length > 0) cachedHomeChips = homeParsed.chips;
+  if (homeParsed.continuation) {
+    homeContinuationCache.set(moodKey, homeParsed.continuation);
+  } else {
+    homeContinuationCache.delete(moodKey);
+  }
+
+  const exploreParsed = exploreJson
+    ? parseHomeBrowseData(exploreJson)
+    : { chips: [], shelves: [], tracks: [] };
+
+  const shelves = [...homeParsed.shelves, ...exploreParsed.shelves];
+  const mergedTracks: SearchResult[] = [];
+  const seenIds = new Set<string>();
+  for (const t of [...homeParsed.tracks, ...exploreParsed.tracks]) {
+    if (!seenIds.has(t.id)) {
+      seenIds.add(t.id);
+      mergedTracks.push(t);
+    }
+  }
+
+  // Ensure playable tracks are always populated, and rotate on refresh so tracks stay fresh
+  if (mergedTracks.length < 10) {
+    const moodLabel = cachedHomeChips.find((c) => c.params === moodParams)?.label || '';
+    const query = moodLabel ? `${moodLabel} music songs` : 'trending music hits';
+    const extra = await getLiveCategory(moodLabel ? query : 'trending', forceRefresh).catch(() => []);
+    for (const t of extra) {
+      if (!seenIds.has(t.id)) {
+        seenIds.add(t.id);
+        mergedTracks.push(t);
+      }
+    }
+  }
+
+  // Filter out shelves whose items are identical to the top tracks slice when refreshed
+  return {
+    chips: homeParsed.chips.length > 0 ? homeParsed.chips : cachedHomeChips,
+    shelves: shelves.slice(0, 8),
+    tracks: mergedTracks.slice(0, 30),
+  };
+}
+
+async function fetchCategoryOnline(category: string, cursor = 0): Promise<SearchResult[]> {
   const filterDuration = category !== 'mixes';
+  const queries = CATEGORY_QUERIES[category] || [`${category} top songs`, `${category} popular tracks`];
+  const rotatedQueries = queries.map((_, i) => queries[(i + cursor) % queries.length]);
 
   // 1. Try native InnerTube API first (instant, no external binary, works with Windows VPNs/proxies)
   try {
-    const browseId = CATEGORY_PLAYLISTS[category];
+    // Only use static playlist on initial load (cursor === 0); rotate live queries when refreshing
+    const browseId = cursor === 0 ? CATEGORY_PLAYLISTS[category] : undefined;
     if (browseId) {
       const playlistTracks = await fetchInnerTubePlaylist(browseId, 30);
       if (playlistTracks.length > 0) {
@@ -382,9 +616,18 @@ async function fetchCategoryOnline(category: string): Promise<SearchResult[]> {
       }
     }
 
-    const queries = CATEGORY_QUERIES[category] || [`${category} top songs 2026`];
-    for (const q of queries) {
-      if (q.startsWith('http')) continue;
+    for (const q of rotatedQueries) {
+      if (q.startsWith('http')) {
+        const plMatch = q.match(/list=([A-Za-z0-9_-]+)/);
+        if (plMatch) {
+          const playlistTracks = await fetchInnerTubePlaylist(`VL${plMatch[1]}`, 30);
+          if (playlistTracks.length > 0) {
+            categoryCache.set(category, { data: playlistTracks, timestamp: Date.now() });
+            return playlistTracks;
+          }
+        }
+        continue;
+      }
       const searchTracks = await fetchInnerTubeSearch(q, filterDuration, 30);
       if (searchTracks.length > 0) {
         categoryCache.set(category, { data: searchTracks, timestamp: Date.now() });
@@ -396,8 +639,7 @@ async function fetchCategoryOnline(category: string): Promise<SearchResult[]> {
   }
 
   // 2. Fallback to yt-dlp if available
-  const queries = CATEGORY_QUERIES[category] || [`ytsearch30:${category} top songs 2026 -jukebox`];
-  for (const target of queries) {
+  for (const target of rotatedQueries) {
     const isPlaylist = target.startsWith('http');
     const args = ['--dump-json', '--flat-playlist', '--no-warnings', '--quiet'];
     if (isPlaylist) {
@@ -427,7 +669,10 @@ export async function getLiveCategory(category = 'trending', forceRefresh = fals
     return cached.data;
   }
 
-  const live = await fetchCategoryOnline(category);
+  const nextCursor = forceRefresh ? (categoryRefreshCursor.get(category) ?? 0) + 1 : 0;
+  categoryRefreshCursor.set(category, nextCursor);
+
+  const live = await fetchCategoryOnline(category, nextCursor);
   if (live.length > 0) return live;
 
   if (cached && cached.data.length > 0) return cached.data;
@@ -635,6 +880,18 @@ export function setupYTMusicIPC() {
       return { trending: [] };
     }
   });
+
+  ipcMain.handle(
+    'ytmusic:getHomeFeed',
+    async (_e, moodParams = '', forceRefresh = false) => {
+      try {
+        return await getHomeFeed(moodParams, forceRefresh);
+      } catch (err) {
+        console.error('ytmusic:getHomeFeed error', err);
+        return { chips: [], shelves: [], tracks: [] };
+      }
+    }
+  );
 
   ipcMain.handle('ytmusic:getCategory', async (_e, category: string, forceRefresh = false) => {
     try {

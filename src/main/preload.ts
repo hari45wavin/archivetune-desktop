@@ -42,6 +42,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('ytmusic:searchCollections', query, kind),
     getStreamUrl: (videoId: string) => ipcRenderer.invoke('ytmusic:getStreamUrl', videoId),
     getHome: () => ipcRenderer.invoke('ytmusic:getHome'),
+    getHomeFeed: (moodParams = '', forceRefresh = false) =>
+      ipcRenderer.invoke('ytmusic:getHomeFeed', moodParams, forceRefresh),
     getCategory: (category: string, forceRefresh = false) =>
       ipcRenderer.invoke('ytmusic:getCategory', category, forceRefresh),
     getArtist: (artistId: string) => ipcRenderer.invoke('ytmusic:getArtist', artistId),
