@@ -23,6 +23,7 @@ import {
   Languages,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import Artwork from './Artwork';
 import { usePlayerStore, useUIStore } from '../store';
 import { usePlayer } from '../lib/usePlayer';
 
@@ -224,11 +225,11 @@ export default function NowPlayingOverlay() {
       >
         <div className="absolute inset-0 bg-surface/85 backdrop-blur-3xl" />
         <div className="relative z-10 w-full max-w-sm aspect-square rounded-3xl overflow-hidden shadow-2xl now-playing-glow border border-outline-variant/30">
-          {currentTrack.thumbnail ? (
-            <img src={currentTrack.thumbnail} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <div className="w-full h-full bg-surface-container-highest flex items-center justify-center text-8xl">🎵</div>
-          )}
+          <Artwork
+            src={currentTrack.thumbnail}
+            videoId={currentTrack.source === 'youtube' ? currentTrack.id : undefined}
+            iconSize={64}
+          />
         </div>
       </div>
 
@@ -726,11 +727,11 @@ function QueueList() {
               className="flex items-center gap-3 flex-1 min-w-0 text-left"
             >
               <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 bg-surface-container-high relative">
-                {track.thumbnail ? (
-                  <img src={track.thumbnail} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-primary">♪</div>
-                )}
+                <Artwork
+                  src={track.thumbnail}
+                  videoId={track.source === 'youtube' ? track.id : undefined}
+                  iconSize={16}
+                />
                 {isCurrent && (
                   <div className="absolute inset-0 bg-primary/40 flex items-center justify-center">
                     <div className="w-2 h-2 rounded-full bg-white animate-ping" />

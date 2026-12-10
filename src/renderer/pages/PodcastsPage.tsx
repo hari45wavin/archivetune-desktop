@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Podcast, Search, Play, Plus, Check, ArrowLeft, Rss } from 'lucide-react';
+import { Podcast, Search, Play, Plus, Check, ArrowLeft } from 'lucide-react';
+import Artwork from '../components/Artwork';
 import { usePlayer } from '../lib/usePlayer';
 import { Track, usePlayerStore } from '../store';
 
@@ -170,13 +171,9 @@ export default function PodcastsPage() {
           </button>
 
           <div className="bg-surface-container rounded-2xl p-5 border border-outline-variant/30 flex flex-col sm:flex-row gap-5 items-start sm:items-center">
-            {activeShow.artwork ? (
-              <img src={activeShow.artwork} alt={activeShow.title} className="w-24 h-24 rounded-xl object-cover shrink-0" />
-            ) : (
-              <div className="w-24 h-24 rounded-xl bg-surface-container-high flex items-center justify-center shrink-0">
-                <Rss size={32} className="text-primary" />
-              </div>
-            )}
+            <div className="w-24 h-24 rounded-xl overflow-hidden bg-surface-container-high shrink-0">
+              <Artwork src={activeShow.artwork} alt={activeShow.title} iconSize={32} />
+            </div>
             <div className="flex-1 min-w-0 space-y-1.5">
               <h2 className="text-xl font-bold text-on-surface truncate">{activeShow.title}</h2>
               {activeShow.author && <p className="text-xs text-on-surface-variant">{activeShow.author}</p>}
@@ -253,13 +250,9 @@ export default function PodcastsPage() {
                     onClick={() => openFeed(show)}
                     className="text-left bg-surface-container hover:bg-surface-container-high p-3 rounded-2xl border border-outline-variant/20 transition-colors space-y-2"
                   >
-                    {show.artwork ? (
-                      <img src={show.artwork} alt={show.title} className="w-full aspect-square rounded-xl object-cover" />
-                    ) : (
-                      <div className="w-full aspect-square rounded-xl bg-surface-container-high flex items-center justify-center">
-                        <Podcast size={28} className="text-primary" />
-                      </div>
-                    )}
+                    <div className="w-full aspect-square rounded-xl overflow-hidden bg-surface-container-high">
+                      <Artwork src={show.artwork} alt={show.title} iconSize={28} />
+                    </div>
                     <div>
                       <p className="text-xs font-semibold text-on-surface truncate">{show.title}</p>
                       <p className="text-[11px] text-on-surface-variant truncate">{show.author}</p>
@@ -286,13 +279,9 @@ export default function PodcastsPage() {
                     onClick={() => openFeed(show)}
                     className="text-left bg-surface-container hover:bg-surface-container-high p-3 rounded-2xl border border-outline-variant/20 transition-colors space-y-2"
                   >
-                    {show.artwork ? (
-                      <img src={show.artwork} alt={show.title} className="w-full aspect-square rounded-xl object-cover" />
-                    ) : (
-                      <div className="w-full aspect-square rounded-xl bg-surface-container-high flex items-center justify-center">
-                        <Podcast size={28} className="text-primary" />
-                      </div>
-                    )}
+                    <div className="w-full aspect-square rounded-xl overflow-hidden bg-surface-container-high">
+                      <Artwork src={show.artwork} alt={show.title} iconSize={28} />
+                    </div>
                     <div>
                       <p className="text-xs font-semibold text-on-surface truncate">{show.title}</p>
                       <p className="text-[11px] text-on-surface-variant truncate">{show.author}</p>

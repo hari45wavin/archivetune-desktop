@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { Search, Disc3, User, ListMusic, Music2, ChevronLeft, Play } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import TrackRow from '../components/TrackRow';
+import Artwork from '../components/Artwork';
 import { Track, usePlayerStore } from '../store';
 import { usePlayer } from '../lib/usePlayer';
 
@@ -89,11 +90,7 @@ export default function SearchPage() {
 
         <div className="flex items-center gap-4">
           <div className="w-24 h-24 rounded-2xl overflow-hidden bg-surface-container-high shrink-0 shadow-md">
-            {selectedCollection.thumbnail ? (
-              <img src={selectedCollection.thumbnail} alt="" className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-3xl">🎵</div>
-            )}
+            <Artwork src={selectedCollection.thumbnail} iconSize={32} />
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <span className="text-[11px] uppercase tracking-wider font-semibold text-primary">
@@ -213,15 +210,11 @@ export default function SearchPage() {
                   item.kind === 'artist' ? 'rounded-full' : 'rounded-xl'
                 }`}
               >
-                {item.thumbnail ? (
-                  <img
-                    src={item.thumbnail}
-                    alt=""
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-3xl">🎵</div>
-                )}
+                <Artwork
+                  src={item.thumbnail}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                  iconSize={28}
+                />
               </div>
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-on-surface truncate">{item.title}</p>
@@ -231,16 +224,16 @@ export default function SearchPage() {
           ))}
         </div>
       ) : submitted ? (
-        <div className="flex flex-col items-center justify-center py-16 text-on-surface-variant">
-          <span className="text-5xl mb-4">🔍</span>
+        <div className="flex flex-col items-center justify-center py-16 text-on-surface-variant gap-2">
+          <Search size={36} className="text-on-surface-variant/50 mb-1" />
           <p className="text-base">No results for &quot;{submitted}&quot;</p>
-          <p className="text-sm mt-1">Try different keywords or another tab</p>
+          <p className="text-xs">Try different keywords or another tab</p>
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center py-16 text-on-surface-variant">
-          <span className="text-5xl mb-4">🎵</span>
+        <div className="flex flex-col items-center justify-center py-16 text-on-surface-variant gap-2">
+          <Music2 size={36} className="text-on-surface-variant/50 mb-1" />
           <p className="text-base">Search YouTube Music</p>
-          <p className="text-sm mt-1">Find songs, albums, artists, and playlists</p>
+          <p className="text-xs">Find songs, albums, artists, and playlists</p>
         </div>
       )}
     </div>

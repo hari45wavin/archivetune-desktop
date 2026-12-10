@@ -13,6 +13,7 @@ import {
   Sparkles,
   Heart,
 } from 'lucide-react';
+import Artwork from './Artwork';
 import { usePlayerStore, useUIStore, useLibraryStore } from '../store';
 import { usePlayer } from '../lib/usePlayer';
 
@@ -103,11 +104,11 @@ export default function MiniPlayer() {
           className="flex items-center gap-3 flex-1 min-w-0 hover:opacity-85 transition-opacity text-left"
         >
           <div className="w-10 h-10 rounded-lg bg-surface-container-high overflow-hidden shrink-0 relative">
-            {currentTrack.thumbnail ? (
-              <img src={currentTrack.thumbnail} alt="" className="w-full h-full object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-primary">♪</div>
-            )}
+            <Artwork
+              src={currentTrack.thumbnail}
+              videoId={currentTrack.source === 'youtube' ? currentTrack.id : undefined}
+              iconSize={16}
+            />
           </div>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-on-surface truncate">{currentTrack.title}</p>

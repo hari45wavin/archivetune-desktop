@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Play, Plus, Heart, ListPlus } from 'lucide-react';
+import Artwork from './Artwork';
 import { Track, usePlayerStore, useLibraryStore } from '../store';
 import { usePlayer } from '../lib/usePlayer';
 
@@ -69,11 +70,11 @@ export default function TrackRow({ track, index, showIndex = false, queue }: Tra
       {/* Thumbnail (if not showing index) */}
       {!showIndex && (
         <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 bg-surface-container-high">
-          {track.thumbnail ? (
-            <img src={track.thumbnail} alt="" className="w-full h-full object-cover" />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-primary text-lg">♪</div>
-          )}
+          <Artwork
+            src={track.thumbnail}
+            videoId={track.source === 'youtube' ? track.id : undefined}
+            iconSize={16}
+          />
         </div>
       )}
 
