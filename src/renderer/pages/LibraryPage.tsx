@@ -85,7 +85,10 @@ export default function LibraryPage() {
           source: 'local' as const,
           path: meta.path,
         }));
-        setTracks([...useLibraryStore.getState().tracks, ...libTracks]);
+        const existing = useLibraryStore.getState().tracks;
+        const byId = new Map(existing.map((t) => [t.id, t]));
+        for (const t of libTracks) byId.set(t.id, t);
+        setTracks([...byId.values()]);
       } finally {
         setIsScanning(false);
       }

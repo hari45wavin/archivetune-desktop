@@ -10,6 +10,8 @@ import {
   usePlayerStore,
   useLibraryStore,
   useTogetherStore,
+  useUIStore,
+  markPreferencesHydrated,
   Track,
   CustomPlaylist,
   TrackPlayStat,
@@ -116,6 +118,23 @@ declare global {
           playlists: CustomPlaylist[];
           playStats: Record<string, TrackPlayStat>;
           totalListeningSeconds: number;
+          localDirectories?: string[];
+          history?: Track[];
+          preferences?: {
+            theme?: 'dark' | 'light' | 'amoled';
+            seedColor?: string;
+            canvasEnabled?: boolean;
+            normalization?: boolean;
+            crossfade?: number;
+            lyricsOffset?: number;
+            lyricsFontSize?: 'small' | 'medium' | 'large';
+            lyricsControlsMode?: 'hide' | 'auto' | 'show';
+            sponsorBlockEnabled?: boolean;
+            discordRpcEnabled?: boolean;
+            eqBands?: number[];
+            eqPreset?: string;
+            volume?: number;
+          };
         }>;
         toggleFavorite: (track: Track) => Promise<Track[]>;
         createPlaylist: (name: string) => Promise<CustomPlaylist[]>;
@@ -126,6 +145,8 @@ declare global {
           playStats: Record<string, TrackPlayStat>;
           totalListeningSeconds: number;
         }>;
+        savePreferences: (partial: Record<string, unknown>) => Promise<Record<string, unknown>>;
+        saveDirectories: (dirs: string[]) => Promise<string[]>;
         exportM3U: (playlistId: string) => Promise<{ ok: boolean; path?: string; error?: string }>;
         importM3U: () => Promise<{ ok: boolean; playlists?: CustomPlaylist[]; importedCount?: number }>;
         exportBackup: () => Promise<{ ok: boolean; path?: string }>;
@@ -804,14 +825,69 @@ export function usePlayerEvents() {
 
     api.storage
       ?.getState()
-      .then((data) => {
-        if (!data) return;
+      .then(async (data) => {
+        if (!data) {
+          markPreferencesHydrated();
+          return;
+        }
         const lib = useLibraryStore.getState();
         lib.setFavorites(data.favorites || []);
         lib.setCustomPlaylists(data.playlists || []);
         lib.setStats(data.playStats || {}, data.totalListeningSeconds || 0);
+        if (Array.isArray(data.localDirectories)) {
+          lib.setDirectories(data.localDirectories);
+        }
+
+        const ps = usePlayerStore.getState();
+        if (Array.isArray(data.history)) ps.setHistory(data.history);
+
+        const prefs = data.preferences;
+        if (prefs) {
+          const ui = useUIStore.getState();
+          if (prefs.theme) ui.setTheme(prefs.theme);
+          if (prefs.seedColor) ui.setSeedColor(prefs.seedColor);
+          if (typeof prefs.canvasEnabled === 'boolean') ui.setCanvasEnabled(prefs.canvasEnabled);
+          if (typeof prefs.normalization === 'boolean') ps.setNormalization(prefs.normalization);
+          if (typeof prefs.crossfade === 'number') ps.setCrossfade(prefs.crossfade);
+          if (typeof prefs.lyricsOffset === 'number') ps.setLyricsOffset(prefs.lyricsOffset);
+          if (prefs.lyricsFontSize) ps.setLyricsFontSize(prefs.lyricsFontSize);
+          if (prefs.lyricsControlsMode) ps.setLyricsControlsMode(prefs.lyricsControlsMode);
+          if (typeof prefs.sponsorBlockEnabled === 'boolean') ps.setSponsorBlockEnabled(prefs.sponsorBlockEnabled);
+          if (typeof prefs.discordRpcEnabled === 'boolean') ps.setDiscordRpcEnabled(prefs.discordRpcEnabled);
+          if (Array.isArray(prefs.eqBands)) ps.setEqualizer(prefs.eqBands, prefs.eqPreset);
+          if (typeof prefs.volume === 'number') ps.setVolume(prefs.volume);
+        }
+        markPreferencesHydrated();
+
+        // Auto-scan saved local music folders so local library persists across restarts
+        if (Array.isArray(data.localDirectories) && data.localDirectories.length > 0 && lib.tracks.length === 0) {
+          lib.setIsScanning(true);
+          try {
+            const collected: Track[] = [];
+            for (const dir of data.localDirectories) {
+              const scanned = (await api.library.scan(dir)) || [];
+              for (const meta of scanned as any[]) {
+                collected.push({
+                  id: meta.path || meta.id,
+                  title: meta.title || 'Unknown Title',
+                  artist: meta.artist || 'Unknown Artist',
+                  album: meta.album,
+                  duration: meta.duration || 0,
+                  thumbnail: meta.thumbnail,
+                  source: 'local',
+                  path: meta.path,
+                });
+              }
+            }
+            if (collected.length > 0) lib.setTracks(collected);
+          } finally {
+            lib.setIsScanning(false);
+          }
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        markPreferencesHydrated();
+      });
 
     const unsubProgress = api.player.onProgress((info: any) => {
       if (usingHtml5Fallback) return;

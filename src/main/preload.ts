@@ -112,6 +112,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     removeTrackFromPlaylist: (playlistId: string, trackId: string) =>
       ipcRenderer.invoke('storage:removeTrackFromPlaylist', playlistId, trackId),
     recordPlay: (track: object) => ipcRenderer.invoke('storage:recordPlay', track),
+    savePreferences: (partial: object) => ipcRenderer.invoke('storage:savePreferences', partial),
+    saveDirectories: (dirs: string[]) => ipcRenderer.invoke('storage:saveDirectories', dirs),
     exportM3U: (playlistId: string) => ipcRenderer.invoke('storage:exportM3U', playlistId),
     importM3U: () => ipcRenderer.invoke('storage:importM3U'),
     exportBackup: () => ipcRenderer.invoke('storage:exportBackup'),

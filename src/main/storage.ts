@@ -31,18 +31,56 @@ export interface TrackPlayStat {
   lastPlayedAt: number;
 }
 
+export interface StoredPreferences {
+  theme: 'dark' | 'light' | 'amoled';
+  seedColor: string;
+  canvasEnabled: boolean;
+  normalization: boolean;
+  crossfade: number;
+  lyricsOffset: number;
+  lyricsFontSize: 'small' | 'medium' | 'large';
+  lyricsControlsMode: 'hide' | 'auto' | 'show';
+  sponsorBlockEnabled: boolean;
+  discordRpcEnabled: boolean;
+  eqBands: number[];
+  eqPreset: string;
+  volume: number;
+}
+
 export interface LibraryStorageData {
   favorites: StoredTrack[];
   playlists: CustomPlaylist[];
   playStats: Record<string, TrackPlayStat>;
   totalListeningSeconds: number;
+  localDirectories: string[];
+  history: StoredTrack[];
+  preferences: StoredPreferences;
 }
+
+const DEFAULT_PREFERENCES: StoredPreferences = {
+  theme: 'dark',
+  seedColor: '#cbb9f5',
+  canvasEnabled: true,
+  normalization: false,
+  crossfade: 0,
+  lyricsOffset: 0,
+  lyricsFontSize: 'medium',
+  lyricsControlsMode: 'auto',
+  sponsorBlockEnabled: true,
+  discordRpcEnabled: true,
+  eqBands: [0, 0, 0, 0, 0],
+  eqPreset: 'Flat',
+  volume: 1.0,
+};
 
 const DEFAULT_DATA: LibraryStorageData = {
   favorites: [],
   playlists: [],
   playStats: {},
   totalListeningSeconds: 0,
+  localDirectories: [],
+  history: [],
+  preferences: { ...DEFAULT_PREFERENCES },
 };
 
 let cache: LibraryStorageData | null = null;
@@ -62,13 +100,27 @@ function loadStorage(): LibraryStorageData {
         playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
         playStats: parsed.playStats && typeof parsed.playStats === 'object' ? parsed.playStats : {},
         totalListeningSeconds: Number(parsed.totalListeningSeconds) || 0,
+        localDirectories: Array.isArray(parsed.localDirectories) ? parsed.localDirectories : [],
+        history: Array.isArray(parsed.history) ? parsed.history.slice(0, 30) : [],
+        preferences: {
+          ...DEFAULT_PREFERENCES,
+          ...(parsed.preferences && typeof parsed.preferences === 'object' ? parsed.preferences : {}),
+        },
       };
       return cache;
     }
   } catch (err) {
     console.warn('Failed to load library-data.json:', err);
   }
-  cache = { ...DEFAULT_DATA, favorites: [], playlists: [], playStats: {} };
+  cache = {
+    ...DEFAULT_DATA,
+    favorites: [],
+    playlists: [],
+    playStats: {},
+    localDirectories: [],
+    history: [],
+    preferences: { ...DEFAULT_PREFERENCES },
+  };
   return cache;
 }
 
@@ -150,11 +202,26 @@ export function setupStorageIPC() {
     if (track.duration > 0 && track.duration < 3600) {
       data.totalListeningSeconds += Math.round(track.duration);
     }
+    data.history = [track, ...data.history.filter((t) => t.id !== track.id)].slice(0, 30);
     saveStorage(data);
     return {
       playStats: data.playStats,
       totalListeningSeconds: data.totalListeningSeconds,
     };
+  });
+
+  ipcMain.handle('storage:savePreferences', (_e, partial: Partial<StoredPreferences>) => {
+    const data = loadStorage();
+    data.preferences = { ...data.preferences, ...(partial || {}) };
+    saveStorage(data);
+    return data.preferences;
+  });
+
+  ipcMain.handle('storage:saveDirectories', (_e, dirs: string[]) => {
+    const data = loadStorage();
+    data.localDirectories = Array.isArray(dirs) ? [...new Set(dirs)] : [];
+    saveStorage(data);
+    return data.localDirectories;
   });
 
   ipcMain.handle('storage:exportM3U', async (_e, playlistId: string) => {
@@ -340,6 +407,9 @@ export function setupStorageIPC() {
           current.totalListeningSeconds,
           Number(lib.totalListeningSeconds) || 0
         ),
+        localDirectories: current.localDirectories,
+        history: Array.isArray(lib.history) && current.history.length === 0 ? lib.history.slice(0, 30) : current.history,
+        preferences: current.preferences,
       };
       saveStorage(nextData);
 

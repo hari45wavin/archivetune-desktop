@@ -74,9 +74,24 @@ interface PlayerState {
   setSponsorBlockEnabled: (enabled: boolean) => void;
   setDiscordRpcEnabled: (enabled: boolean) => void;
   setEqualizer: (bands: number[], preset?: string) => void;
+  setHistory: (tracks: Track[]) => void;
   addToHistory: (track: Track) => void;
   nextTrack: () => Track | null;
   prevTrack: () => Track | null;
+}
+
+let prefsHydrated = false;
+export function markPreferencesHydrated() {
+  prefsHydrated = true;
+}
+
+function savePrefs(partial: Record<string, unknown>) {
+  if (!prefsHydrated) return;
+  try {
+    (window as any)?.electronAPI?.storage?.savePreferences?.(partial)?.catch?.(() => {});
+  } catch {
+    // ignore outside Electron
+  }
 }
 
 export const usePlayerStore = create<PlayerState>((set, get) => ({
@@ -139,7 +154,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setIsPlaying: (isPlaying) => set({ isPlaying }),
   setPosition: (position) => set({ position }),
   setDuration: (duration) => set({ duration }),
-  setVolume: (volume) => set({ volume }),
+  setVolume: (volume) => {
+    set({ volume });
+    savePrefs({ volume });
+  },
   setRepeat: (repeat) => set({ repeat }),
   toggleShuffle: () =>
     set((s) => {
@@ -170,19 +188,43 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setLoading: (loading) => set({ loading }),
   setPlaybackError: (playbackError) => set({ playbackError }),
   setSpeed: (speed) => set({ speed }),
-  setNormalization: (normalization) => set({ normalization }),
-  setCrossfade: (crossfade) => set({ crossfade }),
+  setNormalization: (normalization) => {
+    set({ normalization });
+    savePrefs({ normalization });
+  },
+  setCrossfade: (crossfade) => {
+    set({ crossfade });
+    savePrefs({ crossfade });
+  },
   setSleepTimer: (sleepTimer) => set({ sleepTimer }),
-  setLyricsOffset: (lyricsOffset) => set({ lyricsOffset: Math.max(-5000, Math.min(5000, lyricsOffset)) }),
-  setLyricsFontSize: (lyricsFontSize) => set({ lyricsFontSize }),
-  setLyricsControlsMode: (lyricsControlsMode) => set({ lyricsControlsMode }),
-  setSponsorBlockEnabled: (sponsorBlockEnabled) => set({ sponsorBlockEnabled }),
-  setDiscordRpcEnabled: (discordRpcEnabled) => set({ discordRpcEnabled }),
-  setEqualizer: (eqBands, preset) =>
-    set({
-      eqBands: eqBands.slice(0, 5),
-      eqPreset: preset || 'Custom',
-    }),
+  setLyricsOffset: (lyricsOffset) => {
+    const clamped = Math.max(-5000, Math.min(5000, lyricsOffset));
+    set({ lyricsOffset: clamped });
+    savePrefs({ lyricsOffset: clamped });
+  },
+  setLyricsFontSize: (lyricsFontSize) => {
+    set({ lyricsFontSize });
+    savePrefs({ lyricsFontSize });
+  },
+  setLyricsControlsMode: (lyricsControlsMode) => {
+    set({ lyricsControlsMode });
+    savePrefs({ lyricsControlsMode });
+  },
+  setSponsorBlockEnabled: (sponsorBlockEnabled) => {
+    set({ sponsorBlockEnabled });
+    savePrefs({ sponsorBlockEnabled });
+  },
+  setDiscordRpcEnabled: (discordRpcEnabled) => {
+    set({ discordRpcEnabled });
+    savePrefs({ discordRpcEnabled });
+  },
+  setEqualizer: (eqBands, preset) => {
+    const sliced = eqBands.slice(0, 5);
+    const nextPreset = preset || 'Custom';
+    set({ eqBands: sliced, eqPreset: nextPreset });
+    savePrefs({ eqBands: sliced, eqPreset: nextPreset });
+  },
+  setHistory: (history) => set({ history: history.slice(0, 30) }),
   addToHistory: (track) =>
     set((s) => {
       const filtered = s.history.filter((t) => t.id !== track.id);
@@ -245,9 +287,13 @@ export const useUIStore = create<UIState>((set) => ({
   setPage: (page) => set({ page }),
   setShowNowPlaying: (showNowPlaying) => set({ showNowPlaying }),
   setShowLyrics: (showLyrics) => set({ showLyrics }),
-  setCanvasEnabled: (canvasEnabled) => set({ canvasEnabled }),
+  setCanvasEnabled: (canvasEnabled) => {
+    set({ canvasEnabled });
+    savePrefs({ canvasEnabled });
+  },
   setTheme: (theme) => {
     set({ theme });
+    savePrefs({ theme });
     if (theme === 'amoled') {
       document.documentElement.style.setProperty('--md-surface', '#000000');
       document.documentElement.style.setProperty('--md-surface-container', '#0a0a0c');
@@ -272,6 +318,7 @@ export const useUIStore = create<UIState>((set) => ({
   setSeedColor: (seedColor) => {
     set({ seedColor });
     document.documentElement.style.setProperty('--md-primary', seedColor);
+    savePrefs({ seedColor });
   },
 }));
 
@@ -299,6 +346,7 @@ interface LibraryState {
 
   setTracks: (tracks: Track[]) => void;
   addDirectory: (dir: string) => void;
+  setDirectories: (dirs: string[]) => void;
   setIsScanning: (scanning: boolean) => void;
   setFavorites: (favorites: Track[]) => void;
   setCustomPlaylists: (playlists: CustomPlaylist[]) => void;
@@ -315,7 +363,17 @@ export const useLibraryStore = create<LibraryState>((set) => ({
   totalListeningSeconds: 0,
 
   setTracks: (tracks) => set({ tracks }),
-  addDirectory: (dir) => set((s) => ({ directories: [...new Set([...s.directories, dir])] })),
+  addDirectory: (dir) =>
+    set((s) => {
+      const next = [...new Set([...s.directories, dir])];
+      try {
+        (window as any)?.electronAPI?.storage?.saveDirectories?.(next)?.catch?.(() => {});
+      } catch {
+        // ignore outside Electron
+      }
+      return { directories: next };
+    }),
+  setDirectories: (directories) => set({ directories }),
   setIsScanning: (isScanning) => set({ isScanning }),
   setFavorites: (favorites) => set({ favorites }),
   setCustomPlaylists: (customPlaylists) => set({ customPlaylists }),
