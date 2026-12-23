@@ -11,7 +11,6 @@ import {
   Moon,
   Download,
   Gauge,
-  Sliders,
   ChevronUp,
   ChevronDown,
   Trash2,
@@ -22,7 +21,7 @@ import {
   Radio,
   Languages,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import Artwork from './Artwork';
 import { usePlayerStore, useUIStore } from '../store';
 import { usePlayer } from '../lib/usePlayer';

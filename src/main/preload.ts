@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getPlaylist: (playlistId: string) => ipcRenderer.invoke('ytmusic:getPlaylist', playlistId),
     getSuggested: (videoId: string) => ipcRenderer.invoke('ytmusic:getSuggested', videoId),
     getAccountStatus: () => ipcRenderer.invoke('ytmusic:getAccountStatus'),
+    getLibraryPlaylists: () => ipcRenderer.invoke('ytmusic:getLibraryPlaylists'),
     login: () => ipcRenderer.invoke('ytmusic:login'),
     logout: () => ipcRenderer.invoke('ytmusic:logout'),
   },

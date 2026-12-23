@@ -78,7 +78,13 @@ export default function SpotifyPage() {
   });
 
   // Playlists query
-  const { data: playlists = [], isLoading: playlistsLoading } = useQuery({
+  const {
+    data: playlists = [],
+    isLoading: playlistsLoading,
+    isError: playlistsError,
+    error: playlistsLoadError,
+    refetch: refetchPlaylists,
+  } = useQuery({
     queryKey: ['spotifyPlaylists'],
     queryFn: () => window.electronAPI?.spotify.getPlaylists(50) ?? Promise.resolve([]),
     enabled: !!status?.connected,
@@ -352,6 +358,18 @@ export default function SpotifyPage() {
                   {Array.from({ length: 6 }).map((_, i) => (
                     <div key={i} className="aspect-square bg-surface-container rounded-2xl animate-pulse" />
                   ))}
+                </div>
+              ) : playlistsError ? (
+                <div className="text-center py-12 space-y-3">
+                  <p className="text-sm text-error">
+                    Could not load Spotify playlists: {playlistsLoadError instanceof Error ? playlistsLoadError.message : 'Unknown error'}
+                  </p>
+                  <button
+                    onClick={() => refetchPlaylists()}
+                    className="px-4 py-2 rounded-xl bg-surface-container-high text-on-surface text-xs font-medium"
+                  >
+                    Retry
+                  </button>
                 </div>
               ) : playlists.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">

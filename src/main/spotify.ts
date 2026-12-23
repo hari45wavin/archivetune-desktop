@@ -184,7 +184,7 @@ async function getValidToken(): Promise<string> {
   try {
     const token = await refreshWebTokenSilently();
     return token;
-  } catch (err) {
+  } catch {
     // If we have an existing accessToken, fall back to it
     if (cfg.accessToken) {
       return cfg.accessToken;
@@ -543,7 +543,7 @@ export function setupSpotifyIPC() {
       return playlists;
     } catch (err) {
       console.error('spotify:getPlaylists error', err);
-      return [];
+      throw err;
     }
   });
 

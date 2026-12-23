@@ -67,6 +67,9 @@ declare global {
         getAlbum: (albumId: string) => Promise<Track[]>;
         getPlaylist: (playlistId: string) => Promise<Track[]>;
         getAccountStatus: () => Promise<{ connected: boolean }>;
+        getLibraryPlaylists: () => Promise<
+          Array<{ id: string; title: string; thumbnail: string; trackCount: string }>
+        >;
         login: () => Promise<{ ok: boolean; error?: string }>;
         logout: () => Promise<{ ok: boolean }>;
       };

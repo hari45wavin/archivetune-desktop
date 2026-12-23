@@ -73,6 +73,13 @@ export interface CollectionResult {
   kind: 'album' | 'artist' | 'playlist';
 }
 
+export interface YouTubePlaylist {
+  id: string;
+  title: string;
+  thumbnail: string;
+  trackCount: string;
+}
+
 export interface HomeChip {
   label: string;
   params: string;
@@ -101,7 +108,7 @@ export interface HomeFeedData {
 const COLLECTION_SEARCH_PARAMS: Record<'album' | 'artist' | 'playlist', string> = {
   album: 'EgWKAQIYAWoKEAMQBBAJEAoQBQ%3D%3D',
   artist: 'EgWKAQIgAWoKEAMQBBAJEAoQBQ%3D%3D',
-  playlist: 'EgWKAQIoAWoKEAMQBBAJEAoQBQ%3D%3D',
+  playlist: 'EgWKAQIoAWoKEAMQBBAJEAoQBQ==',
 };
 
 const CATEGORY_PLAYLISTS: Record<string, string> = {
@@ -451,6 +458,75 @@ function parseTwoRowItem(r: any): HomeShelfItem | null {
     : (rawThumb || '').replace(/=w\d+-h\d+-[^&"'\s]+$/, '=w544-h544-l90-rj');
 
   return { id, title: cleanTitle(title), subtitle, thumbnail, kind, duration: 0 };
+}
+
+function findGridRenderer(node: any): any | null {
+  if (!node || typeof node !== 'object') return null;
+  if (node.gridRenderer?.items?.some((item: any) => item?.musicTwoRowItemRenderer)) {
+    return node.gridRenderer;
+  }
+  for (const value of Object.values(node)) {
+    const renderer = findGridRenderer(value);
+    if (renderer) return renderer;
+  }
+  return null;
+}
+
+function parseLibraryPlaylists(data: any): {
+  playlists: YouTubePlaylist[];
+  continuation?: string;
+} {
+  const grid = data?.continuationContents?.gridContinuation || findGridRenderer(data);
+  const playlists = (grid?.items || [])
+    .map((item: any): YouTubePlaylist | null => {
+      const parsed = item?.musicTwoRowItemRenderer
+        ? parseTwoRowItem(item.musicTwoRowItemRenderer)
+        : null;
+      if (!parsed || parsed.kind !== 'playlist' || !/^(VL|PL)/.test(parsed.id)) return null;
+      return {
+        id: parsed.id,
+        title: parsed.title,
+        thumbnail: parsed.thumbnail,
+        trackCount: parsed.subtitle || 'Playlist',
+      };
+    })
+    .filter(Boolean) as YouTubePlaylist[];
+
+  const continuation = grid?.continuations?.[0]?.nextContinuationData?.continuation;
+  return { playlists, continuation };
+}
+
+async function fetchLibraryPlaylists(limit = 100): Promise<YouTubePlaylist[]> {
+  const endpoint = 'https://music.youtube.com/youtubei/v1/browse';
+  const context = { context: WEB_REMIX_CONTEXT };
+  const firstPage = await fetchInnerTubeJson(`${endpoint}?prettyPrint=false`, {
+    ...context,
+    browseId: 'FEmusic_liked_playlists',
+  });
+  const firstParsed = parseLibraryPlaylists(firstPage);
+  const playlists = [...firstParsed.playlists];
+  const seenIds = new Set(playlists.map((playlist) => playlist.id));
+  const seenContinuations = new Set<string>();
+  let continuation = firstParsed.continuation;
+
+  while (continuation && playlists.length < limit && !seenContinuations.has(continuation)) {
+    seenContinuations.add(continuation);
+    const continuationUrl =
+      `${endpoint}?ctoken=${encodeURIComponent(continuation)}` +
+      `&continuation=${encodeURIComponent(continuation)}&prettyPrint=false`;
+    const page = await fetchInnerTubeJson(continuationUrl, context);
+    const parsed = parseLibraryPlaylists(page);
+    for (const playlist of parsed.playlists) {
+      if (!seenIds.has(playlist.id)) {
+        seenIds.add(playlist.id);
+        playlists.push(playlist);
+        if (playlists.length >= limit) break;
+      }
+    }
+    continuation = parsed.continuation;
+  }
+
+  return playlists.slice(0, limit);
 }
 
 function parseHomeBrowseData(data: any): {
@@ -949,6 +1025,15 @@ export function setupYTMusicIPC() {
     } catch (err) {
       console.error('ytmusic:getPlaylist error', err);
       return [];
+    }
+  });
+
+  ipcMain.handle('ytmusic:getLibraryPlaylists', async () => {
+    try {
+      return await fetchLibraryPlaylists();
+    } catch (err) {
+      console.error('ytmusic:getLibraryPlaylists error', err);
+      throw err;
     }
   });
 

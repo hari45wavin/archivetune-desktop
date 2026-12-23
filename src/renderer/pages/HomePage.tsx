@@ -31,6 +31,13 @@ interface HomeFeedData {
   tracks: Track[];
 }
 
+interface YouTubePlaylist {
+  id: string;
+  title: string;
+  thumbnail: string;
+  trackCount: string;
+}
+
 const FALLBACK_MODES = [
   { id: 'trending', label: 'Trending' },
   { id: 'global_top', label: 'Global Top' },
@@ -50,6 +57,24 @@ export default function HomePage() {
 
   const { playTrack } = usePlayer();
   const { setQueue, history } = usePlayerStore();
+
+  const { data: youtubeAccount } = useQuery({
+    queryKey: ['ytmusicAccountStatus'],
+    queryFn: () => window.electronAPI?.ytmusic.getAccountStatus() ?? Promise.resolve({ connected: false }),
+    staleTime: 0,
+  });
+
+  const {
+    data: youtubePlaylists = [],
+    isLoading: youtubePlaylistsLoading,
+    isError: youtubePlaylistsError,
+    error: youtubePlaylistsLoadError,
+    refetch: refetchYouTubePlaylists,
+  } = useQuery<YouTubePlaylist[]>({
+    queryKey: ['ytmusicLibraryPlaylists'],
+    queryFn: () => window.electronAPI?.ytmusic.getLibraryPlaylists() ?? Promise.resolve([]),
+    enabled: !!youtubeAccount?.connected,
+  });
 
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
@@ -289,6 +314,61 @@ export default function HomePage() {
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {youtubeAccount?.connected && (
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold text-on-surface">Your YouTube Music Playlists</h2>
+          {youtubePlaylistsLoading ? (
+            <div className="flex gap-3.5 overflow-hidden">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="w-40 shrink-0 aspect-square bg-surface-container rounded-xl animate-pulse" />
+              ))}
+            </div>
+          ) : youtubePlaylistsError ? (
+            <div className="flex items-center gap-3 text-xs text-error">
+              <span>
+                Could not load your YouTube Music playlists
+                {youtubePlaylistsLoadError instanceof Error ? `: ${youtubePlaylistsLoadError.message}` : '.'}
+              </span>
+              <button
+                onClick={() => refetchYouTubePlaylists()}
+                className="text-primary font-semibold hover:underline"
+              >
+                Retry
+              </button>
+            </div>
+          ) : youtubePlaylists.length > 0 ? (
+            <div className="flex gap-3.5 overflow-x-auto pb-2">
+              {youtubePlaylists.map((playlist) => (
+                <div
+                  key={playlist.id}
+                  onClick={() =>
+                    setSelectedShelfItem({
+                      id: playlist.id,
+                      title: playlist.title,
+                      subtitle: playlist.trackCount,
+                      thumbnail: playlist.thumbnail,
+                      kind: 'playlist',
+                      duration: 0,
+                    })
+                  }
+                  className="group w-40 shrink-0 p-2.5 rounded-xl bg-surface-container hover:bg-surface-container-high transition-colors cursor-pointer space-y-2"
+                >
+                  <div className="relative aspect-square rounded-lg overflow-hidden bg-surface-container-high">
+                    <Artwork src={playlist.thumbnail} iconSize={24} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-on-surface truncate">{playlist.title}</p>
+                    <p className="text-[11px] text-on-surface-variant truncate">{playlist.trackCount}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-on-surface-variant">No playlists found in your YouTube Music library.</p>
+          )}
         </section>
       )}
 
